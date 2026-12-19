@@ -136,6 +136,7 @@
     const m = (e && (e.message || String(e))) || 'Something went wrong.';
     if (/user rejected|rejected the request|cancel/i.test(m)) return 'You cancelled the request in your wallet.';
     if (/403|forbidden|429|too many/i.test(m)) return 'The network endpoint is busy or blocking requests. Try again in a moment.';
+    if (/insufficient funds for rent/i.test(m)) return 'The recipient wallet is new, and Solana needs at least ~0.00089 SOL sent to it first.';
     if (/insufficient|0x1\b/i.test(m)) return 'Not enough balance to cover the amount and network fees.';
     if (/blockhash/i.test(m)) return 'The transaction expired before it landed. Please try again.';
     return m;
@@ -489,6 +490,13 @@
       if (feeConfigured()) solNeeded += toBaseUnits(String(CFG.FEE.sol), 9);
 
       if (asset.sol) {
+        // Solana rule: a brand-new (empty) wallet must receive at least the rent minimum (~0.00089 SOL).
+        if (!toInfo) {
+          const min = BigInt(await c.getMinimumBalanceForRentExemption(0));
+          if (amount < min) {
+            throw new Error(`This wallet is empty/new, and Solana requires the first SOL sent to it to be at least ${fromBaseUnits(min, 9)} SOL. Send a bit more, or send to a wallet that already has SOL.`);
+          }
+        }
         solNeeded += amount;
         tx.add(W.SystemProgram.transfer({ fromPubkey: from, toPubkey: to, lamports: amount }));
       } else {
