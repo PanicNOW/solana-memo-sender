@@ -587,6 +587,8 @@
         el('div', { class: 'muted small', text: `${fromBaseUnits(amount, asset.decimals)} ${asset.symbol} → ${short(to.toBase58(), 6)}` }),
         memo ? el('div', { class: 'memo-box', text: memo }) : null,
         link,
+        memo ? el('span', { text: '  ·  ' }) : null,
+        memo ? el('a', { href: `${location.pathname}?tx=${sig}${state.network === 'devnet' ? '&network=devnet' : ''}`, target: '_blank', rel: 'noopener', text: 'Shareable note link ↗' }) : null,
       ].filter(Boolean));
       $('amount').value = '';
       $('memo').value = '';
