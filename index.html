@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SolNote — Send Solana with a note</title>
+  <meta name="description" content="Send SOL and SPL tokens with an on-chain memo. Open source, no backend — you sign everything in your own wallet.">
+  <meta property="og:title" content="SolNote — Send Solana with a note">
+  <meta property="og:description" content="Send SOL and tokens with an on-chain memo. Open source, runs in your browser.">
+  <meta name="theme-color" content="#0b0b12">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%239945FF'/%3E%3Cstop offset='1' stop-color='%2314F195'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23g)'/%3E%3Cpath d='M9 11h14M9 16h14M9 21h9' stroke='%23fff' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./">
+      <span class="logo" aria-hidden="true"></span>
+      <span id="appName">SolNote</span>
+    </a>
+    <div class="top-actions">
+      <select id="network" class="pill-select" aria-label="Network">
+        <option value="mainnet">Mainnet</option>
+        <option value="devnet">Devnet</option>
+      </select>
+      <button id="connectBtn" class="btn btn-primary">Connect wallet</button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <h1>Send Solana <span class="grad">with a note</span></h1>
+      <p id="tagline" class="muted">Send SOL and tokens with an on-chain note</p>
+    </section>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="send" role="tab">Send</button>
+      <button class="tab" data-tab="request" role="tab">Request</button>
+      <button class="tab" data-tab="lookup" role="tab">Look up</button>
+    </nav>
+
+    <!-- SEND -->
+    <section class="card panel" id="panel-send">
+      <label class="field">
+        <span class="label-row"><span>Asset</span><span id="balance" class="muted small"></span></span>
+        <select id="token"><option value="SOL">SOL</option></select>
+      </label>
+
+      <label class="field">
+        <span class="label-row"><span>Recipient wallet address</span></span>
+        <input id="recipient" type="text" placeholder="e.g. 7xKX…9fGh" autocomplete="off" spellcheck="false">
+      </label>
+
+      <label class="field">
+        <span class="label-row"><span>Amount</span><button type="button" id="maxBtn" class="link small">Max</button></span>
+        <input id="amount" type="text" inputmode="decimal" placeholder="0.00" autocomplete="off">
+      </label>
+
+      <label class="field">
+        <span class="label-row"><span>Note <span class="muted">(public, permanent)</span></span><span id="memoCount" class="muted small">0 / 500 bytes</span></span>
+        <textarea id="memo" rows="3" placeholder="What's this payment for?"></textarea>
+      </label>
+
+      <div id="summary" class="summary"></div>
+
+      <button id="sendBtn" class="btn btn-primary btn-block">Connect wallet</button>
+      <div id="sendResult" class="result" hidden></div>
+    </section>
+
+    <!-- REQUEST -->
+    <section class="card panel" id="panel-request" hidden>
+      <p class="muted small intro">Create a payment link or QR code. Anyone who opens it gets the amount and note filled in.</p>
+      <label class="field">
+        <span class="label-row"><span>Your wallet address</span><button type="button" id="useMine" class="link small" hidden>Use connected wallet</button></span>
+        <input id="reqTo" type="text" placeholder="Where the money should go" autocomplete="off" spellcheck="false">
+      </label>
+      <div class="row2">
+        <label class="field">
+          <span class="label-row"><span>Asset</span></span>
+          <select id="reqToken">
+            <option value="SOL">SOL</option>
+            <option value="EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v">USDC</option>
+            <option value="Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB">USDT</option>
+            <option value="custom">Other token…</option>
+          </select>
+        </label>
+        <label class="field">
+          <span class="label-row"><span>Amount <span class="muted">(optional)</span></span></span>
+          <input id="reqAmount" type="text" inputmode="decimal" placeholder="0.00" autocomplete="off">
+        </label>
+      </div>
+      <label class="field" id="reqMintWrap" hidden>
+        <span class="label-row"><span>Token mint address</span></span>
+        <input id="reqMint" type="text" placeholder="Mint address" autocomplete="off" spellcheck="false">
+      </label>
+      <label class="field">
+        <span class="label-row"><span>Note</span></span>
+        <input id="reqMemo" type="text" placeholder="e.g. Invoice #042" autocomplete="off">
+      </label>
+      <label class="field">
+        <span class="label-row"><span>Your name or label <span class="muted">(optional)</span></span></span>
+        <input id="reqLabel" type="text" placeholder="Shown in the payer's wallet" autocomplete="off">
+      </label>
+
+      <div id="reqOut" class="req-out" hidden>
+        <div id="qr" class="qr"></div>
+        <div class="req-links">
+          <div class="copy-row">
+            <span class="small muted">Link to this site (works anywhere)</span>
+            <div class="copy-box"><code id="siteLink"></code><button class="btn btn-ghost btn-sm" data-copy="siteLink">Copy</button></div>
+          </div>
+          <div class="copy-row">
+            <span class="small muted">Solana Pay link (opens the payer's wallet; the QR uses this)</span>
+            <div class="copy-box"><code id="payLink"></code><button class="btn btn-ghost btn-sm" data-copy="payLink">Copy</button></div>
+          </div>
+          <button id="dlQr" class="btn btn-ghost btn-sm">Download QR</button>
+        </div>
+      </div>
+      <p id="reqHint" class="muted small center">Enter a wallet address to generate a link.</p>
+    </section>
+
+    <!-- LOOKUP -->
+    <section class="card panel" id="panel-lookup" hidden>
+      <p class="muted small intro">Paste a transaction signature or Solscan link to read its note.</p>
+      <label class="field">
+        <input id="sig" type="text" placeholder="Transaction signature or explorer link" autocomplete="off" spellcheck="false">
+      </label>
+      <button id="lookupBtn" class="btn btn-primary btn-block">Look up</button>
+      <div id="lookupResult" class="result" hidden></div>
+    </section>
+
+    <ul class="trust">
+      <li><span class="dot"></span>No backend: everything runs in your browser</li>
+      <li><span class="dot"></span>You approve every transaction in your own wallet</li>
+      <li><span class="dot"></span>We never ask for your seed phrase</li>
+    </ul>
+  </main>
+
+  <footer class="footer">
+    <span>Notes are public and stored on Solana forever. Don't include private info.</span>
+    <a id="repoLink" href="#" target="_blank" rel="noopener">Open source on GitHub</a>
+  </footer>
+
+  <!-- Wallet picker -->
+  <div id="walletModal" class="modal" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Connect a wallet</h3>
+        <button class="icon-btn" data-close aria-label="Close">✕</button>
+      </div>
+      <div id="walletList" class="wallet-list"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="https://unpkg.com/@solana/web3.js@1.98.0/lib/index.iife.min.js"></script>
+  <script src="https://unpkg.com/qrcode-generator@1.4.4/qrcode.js"></script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
