@@ -126,6 +126,7 @@ select { appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmln
 .wallet-item:hover { border-color: var(--purple); text-decoration: none; }
 .wallet-item small { color: var(--muted); font-weight: 400; }
 
+.warn-box { background: rgba(255,181,71,.08); border: 1px solid rgba(255,181,71,.35); color: #ffd79a; border-radius: 10px; padding: 12px; margin: 0; line-height: 1.5; }
 .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #22222f; border: 1px solid var(--line2); padding: 10px 16px; border-radius: 10px; font-size: 14px; z-index: 60; }
 
 @media (max-width: 520px) {

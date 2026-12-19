@@ -133,10 +133,35 @@
     return list;
   }
 
-  function openWalletModal() {
+  // Extensions can inject a moment after the page loads — give them up to ~1.5s.
+  async function waitForWallets() {
+    for (let i = 0; i < 15; i++) {
+      const w = detectWallets();
+      if (w.length) return w;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    return [];
+  }
+
+  function envProblem() {
+    if (location.protocol === 'file:') return "Wallet extensions can't connect to a file opened from your computer. Open the site from its web address (e.g. your Netlify link) instead.";
+    let framed = false;
+    try { framed = window.top !== window.self; } catch { framed = true; }
+    if (framed) return "Wallets can't connect inside a preview window. Open the site directly in its own browser tab.";
+    return '';
+  }
+
+  async function openWalletModal() {
     const box = $('walletList');
+    box.replaceChildren(el('p', { class: 'muted small' }, [el('span', { class: 'spinner' }), 'Looking for wallets…']));
+    $('walletModal').hidden = false;
+    const wallets = await waitForWallets();
     box.replaceChildren();
-    const wallets = detectWallets();
+    const problem = !wallets.length && envProblem();
+    if (problem) {
+      box.append(el('p', { class: 'small warn-box', text: problem }));
+      return;
+    }
     if (wallets.length) {
       wallets.forEach((wl) => {
         const b = el('button', { class: 'wallet-item' }, [el('span', { text: wl.name }), el('small', { text: 'Detected' })]);
@@ -147,7 +172,7 @@
       const url = encodeURIComponent(location.href);
       const ref = encodeURIComponent(location.origin);
       box.append(
-        el('p', { class: 'muted small', text: 'No wallet found in this browser. Install one, or open this page inside your wallet app:' }),
+        el('p', { class: 'muted small', text: "No wallet extension detected in this browser. If you have one installed, make sure it's enabled for this site and reload. On mobile, open this page inside your wallet app:" }),
         el('a', { class: 'wallet-item', href: `https://phantom.app/ul/browse/${url}?ref=${ref}` }, [el('span', { text: 'Open in Phantom' }), el('small', { text: 'Mobile' })]),
         el('a', { class: 'wallet-item', href: `https://solflare.com/ul/v1/browse/${url}?ref=${ref}` }, [el('span', { text: 'Open in Solflare' }), el('small', { text: 'Mobile' })]),
         el('a', { class: 'wallet-item', href: 'https://phantom.app/download', target: '_blank', rel: 'noopener' }, [el('span', { text: 'Get Phantom' }), el('small', { text: 'Desktop' })]),
@@ -730,8 +755,9 @@
     // Silent reconnect if the user connected before (no popup).
     let saved = null;
     try { saved = localStorage.getItem('wallet'); } catch {}
-    const wl = saved && detectWallets().find((w) => w.name === saved);
-    if (wl && wl.name !== 'Solflare') { // Solflare ignores onlyIfTrusted and would pop up
+    if (saved && saved !== 'Solflare') waitForWallets().then((list) => { // Solflare ignores onlyIfTrusted and would pop up
+      const wl = list.find((w) => w.name === saved);
+      if (!wl) return;
       wl.provider.connect({ onlyIfTrusted: true }).then((res) => {
         const pk = wl.provider.publicKey || res?.publicKey;
         if (!pk) return;
@@ -740,7 +766,7 @@
         state.pubkey = new W.PublicKey(pk.toString());
         refresh();
       }).catch(() => {});
-    }
+    });
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
