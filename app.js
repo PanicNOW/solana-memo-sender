@@ -20,6 +20,11 @@
   const MAX_MEMO_BYTES = 500;
   const ATA_RENT_SOL = 0.00203928;
   const enc = new TextEncoder();
+  const buf = (u8) => (window.Buffer ? window.Buffer.from(u8) : u8);
+  const bufferReady = window.Buffer ? Promise.resolve() : new Promise((r) => {
+    window.addEventListener('buffer-ready', r, { once: true });
+    setTimeout(r, 8000);
+  });
 
   const state = {
     network: CFG.DEFAULT_NETWORK,
@@ -474,6 +479,8 @@
       if (enc.encode(memo).length > MAX_MEMO_BYTES) throw new Error('Note is too long.');
 
       setBusy(true, 'Preparing…');
+      await bufferReady;
+      if (!window.Buffer) throw new Error('A required library failed to load. Disable ad-blockers for this site and reload.');
       const c = conn();
 
       // Make sure the recipient is a wallet, not a token account.
@@ -517,7 +524,7 @@
               { pubkey: W.SystemProgram.programId, isSigner: false, isWritable: false },
               { pubkey: program, isSigner: false, isWritable: false },
             ],
-            data: new Uint8Array([1]), // CreateIdempotent
+            data: buf(new Uint8Array([1])), // CreateIdempotent
           }));
         }
         const data = new Uint8Array(10);
@@ -532,7 +539,7 @@
             { pubkey: destAta, isSigner: false, isWritable: true },
             { pubkey: from, isSigner: true, isWritable: false },
           ],
-          data,
+          data: buf(data),
         }));
       }
 
@@ -544,7 +551,7 @@
         tx.add(new W.TransactionInstruction({
           programId: MEMO_PROGRAM,
           keys: [{ pubkey: from, isSigner: true, isWritable: false }],
-          data: enc.encode(memo),
+          data: buf(enc.encode(memo)),
         }));
       }
 

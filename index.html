@@ -160,6 +160,12 @@
 
   <div id="toast" class="toast" hidden></div>
 
+  <!-- Buffer polyfill: web3.js expects Node's Buffer as a global in the browser -->
+  <script type="module">
+    import { Buffer } from 'https://cdn.jsdelivr.net/npm/buffer@6.0.3/+esm';
+    window.Buffer = window.Buffer || Buffer;
+    window.dispatchEvent(new Event('buffer-ready'));
+  </script>
   <script src="https://cdn.jsdelivr.net/npm/@solana/web3.js@1.98.0/lib/index.iife.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
   <script src="config.js"></script>
