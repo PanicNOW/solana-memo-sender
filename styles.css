@@ -72,7 +72,7 @@ input, select, textarea {
 }
 textarea { resize: vertical; min-height: 76px; }
 input:focus, select:focus, textarea:focus { border-color: var(--purple); }
-#recipient, #reqTo, #reqMint, #sig { font-family: var(--mono); font-size: 13px; }
+#recipient, #reqTo, #reqMint, #sig, #customMint { font-family: var(--mono); font-size: 13px; }
 select { appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%238b8ba3' stroke-width='1.6' fill='none'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; padding-right: 36px; }
 .over { color: var(--red) !important; }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }

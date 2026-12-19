@@ -219,29 +219,16 @@
       state.lamports = BigInt(lamports);
       const byMint = new Map();
       [[a, TOKEN_PROGRAM], [b, TOKEN_2022]].forEach(([res, program]) => {
-        res.value.forEach(({ pubkey, account }) => {
-          const info = account.data?.parsed?.info;
-          if (!info) return;
-          const amt = info.tokenAmount;
-          const raw = BigInt(amt.amount);
-          if (raw === 0n) return;
-          if (amt.decimals === 0 && raw === 1n) return; // skip NFTs
-          const prev = byMint.get(info.mint);
-          if (!prev || raw > prev.raw) {
-            byMint.set(info.mint, {
-              mint: info.mint,
-              symbol: tokenName(info.mint),
-              decimals: amt.decimals,
-              raw,
-              ui: fromBaseUnits(raw, amt.decimals),
-              account: pubkey,
-              program,
-            });
-          }
+        res.value.forEach((acc) => {
+          const t = parseTokenAccount(acc, program);
+          if (!t || (t.decimals === 0 && t.raw === 1n)) return; // skip NFTs
+          const prev = byMint.get(t.mint);
+          if (!prev || t.raw > prev.raw) byMint.set(t.mint, t);
         });
       });
-      state.tokens = [...byMint.values()].sort((x, y) =>
-        (CFG.KNOWN_TOKENS[y.mint] ? 1 : 0) - (CFG.KNOWN_TOKENS[x.mint] ? 1 : 0) || x.symbol.localeCompare(y.symbol));
+      state.tokens = [...byMint.values()];
+      await addSymbols(state.tokens);
+      sortTokens();
     } catch (e) {
       toast(friendlyError(e), 4000);
     }
@@ -249,18 +236,103 @@
     updateSend();
   }
 
+  function parseTokenAccount({ pubkey, account }, program) {
+    const info = account.data?.parsed?.info;
+    if (!info) return null;
+    const amt = info.tokenAmount;
+    const raw = BigInt(amt.amount);
+    if (raw === 0n) return null;
+    return {
+      mint: info.mint,
+      symbol: tokenName(info.mint),
+      decimals: amt.decimals,
+      raw,
+      ui: fromBaseUnits(raw, amt.decimals),
+      account: pubkey,
+      program,
+    };
+  }
+
+  function sortTokens() {
+    state.tokens.sort((x, y) =>
+      (CFG.KNOWN_TOKENS[y.mint] ? 1 : 0) - (CFG.KNOWN_TOKENS[x.mint] ? 1 : 0) || x.symbol.localeCompare(y.symbol));
+  }
+
+  // Token names for memecoins etc. (Helius DAS — skipped quietly on other RPCs)
+  async function addSymbols(tokens) {
+    const unknown = tokens.filter((t) => !CFG.KNOWN_TOKENS[t.mint]);
+    if (!unknown.length || !/helius/i.test(rpcUrl())) return;
+    try {
+      const r = await fetch(rpcUrl(), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 'syms', method: 'getAssetBatch', params: { ids: unknown.map((t) => t.mint).slice(0, 1000) } }),
+      });
+      const j = await r.json();
+      (j.result || []).forEach((a) => {
+        if (!a) return;
+        const sym = a.token_info?.symbol || a.content?.metadata?.symbol;
+        const t = unknown.find((x) => x.mint === a.id);
+        if (t && sym) t.symbol = String(sym).slice(0, 16);
+      });
+    } catch {}
+  }
+
+  // Look up a token the user pasted by mint address.
+  async function loadCustomMint(str) {
+    const status = $('customMintStatus');
+    let mint;
+    try { mint = parseKey(str, 'mint address'); } catch (e) { status.textContent = str.trim() ? 'Invalid address' : ''; return; }
+    if (!state.pubkey) { status.textContent = 'Connect your wallet first'; return; }
+    status.textContent = 'Checking…';
+    try {
+      const res = await conn().getParsedTokenAccountsByOwner(state.pubkey, { mint });
+      let best = null;
+      res.value.forEach((acc) => {
+        const t = parseTokenAccount(acc, acc.account.owner.equals(TOKEN_2022) ? TOKEN_2022 : TOKEN_PROGRAM);
+        if (t && (!best || t.raw > best.raw)) best = t;
+      });
+      if (!best) { status.textContent = "You don't hold this token"; return; }
+      await addSymbols([best]);
+      state.tokens = state.tokens.filter((t) => t.mint !== best.mint).concat(best);
+      sortTokens();
+      status.textContent = '';
+      $('customMint').value = '';
+      state.pendingToken = best.mint;
+      renderTokens();
+      updateSend();
+    } catch (e) {
+      status.textContent = friendlyError(e);
+    }
+  }
+
   function renderTokens() {
     const sel = $('token');
     const current = state.pendingToken || sel.value;
     sel.replaceChildren(el('option', { value: 'SOL', text: state.pubkey ? `SOL · ${fromBaseUnits(state.lamports, 9)}` : 'SOL' }));
-    state.tokens.forEach((t) => sel.append(el('option', { value: t.mint, text: `${t.symbol} · ${t.ui}` })));
-    if ([...sel.options].some((o) => o.value === current)) {
+    if (state.pubkey) {
+      if (state.tokens.length) {
+        const g = el('optgroup', { label: 'Your tokens' });
+        state.tokens.forEach((t) => g.append(el('option', { value: t.mint, text: `${t.symbol} · ${t.ui}` })));
+        sel.append(g);
+      }
+    } else {
+      const o = el('option', { value: 'connect', text: 'USDC, memecoins & all your tokens: connect wallet' });
+      sel.append(o);
+    }
+    sel.append(el('option', { value: 'custom', text: 'Other token: paste mint address…' }));
+
+    if ([...sel.options].some((o) => o.value === current) && current !== 'connect') {
       sel.value = current;
       state.pendingToken = null;
     } else if (state.pendingToken && state.pubkey) {
-      toast(`You don't hold ${tokenName(state.pendingToken)} in this wallet.`, 4000);
+      const p = state.pendingToken;
       state.pendingToken = null;
+      if (!state.tokens.some((t) => t.mint === p)) loadCustomMint(p);
+    } else {
+      sel.value = 'SOL';
     }
+    $('customMintWrap').hidden = sel.value !== 'custom';
   }
 
   function selectedAsset() {
@@ -342,7 +414,7 @@
     box.hidden = true;
     try {
       const asset = selectedAsset();
-      if (!asset) throw new Error('Choose an asset to send.');
+      if (!asset) throw new Error($('token').value === 'custom' ? 'Paste the token mint address above first.' : 'Choose an asset to send.');
       const to = parseKey($('recipient').value, 'wallet address');
       const from = state.pubkey;
       if (to.equals(from)) throw new Error("That's your own address.");
@@ -624,7 +696,18 @@
     $('lookupBtn').onclick = lookup;
     $('sig').addEventListener('keydown', (e) => e.key === 'Enter' && lookup());
     ['memo', 'amount', 'recipient'].forEach((id) => $(id).addEventListener('input', updateSend));
-    $('token').onchange = updateSend;
+    $('token').onchange = () => {
+      const v = $('token').value;
+      if (v === 'connect') { $('token').value = 'SOL'; openWalletModal(); }
+      $('customMintWrap').hidden = $('token').value !== 'custom';
+      if ($('token').value === 'custom') $('customMint').focus();
+      updateSend();
+    };
+    let cmT;
+    $('customMint').addEventListener('input', (e) => {
+      clearTimeout(cmT);
+      cmT = setTimeout(() => loadCustomMint(e.target.value), 400);
+    });
     ['reqTo', 'reqAmount', 'reqMemo', 'reqLabel', 'reqMint'].forEach((id) => $(id).addEventListener('input', updateRequest));
     $('reqToken').onchange = updateRequest;
     $('useMine').onclick = () => { $('reqTo').value = state.pubkey.toBase58(); updateRequest(); };
@@ -640,6 +723,7 @@
       if (e.target.id === 'walletModal' || e.target.hasAttribute('data-close')) $('walletModal').hidden = true;
     });
 
+    renderTokens();
     updateSend();
     updateRequest();
 
