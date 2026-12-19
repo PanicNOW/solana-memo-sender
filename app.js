@@ -45,13 +45,32 @@
   }
 
   function toBaseUnits(str, decimals) {
-    str = String(str || '').trim().replace(/,/g, '');
-    if (!/^\d*\.?\d*$/.test(str) || str === '' || str === '.') throw new Error('Enter a valid amount.');
+    const original = String(str || '');
+    str = normalizeAmount(original);
+    if (!/^\d*\.?\d*$/.test(str) || str === '' || str === '.') {
+      throw new Error(original.trim() ? `"${original.trim()}" isn't a valid amount. Use a number like 0.5` : 'Enter an amount.');
+    }
     let [i, f = ''] = str.split('.');
     if (f.length > decimals) throw new Error(`This asset allows at most ${decimals} decimal places.`);
     const v = BigInt((i || '0') + f.padEnd(decimals, '0'));
     if (v <= 0n) throw new Error('Amount must be more than zero.');
     return v;
+  }
+
+  // Accepts "0.5", "0,5", " 1 000.25 ", "0.5 SOL", "$1" → plain "0.5" style string.
+  function normalizeAmount(s) {
+    s = String(s || '')
+      .replace(/[\s\u00a0\u202f']/g, '')       // spaces, nbsp, thin spaces, apostrophes
+      .replace(/[^\d.,]/g, '');                // drop symbols / tickers
+    const hasDot = s.includes('.');
+    const commas = (s.match(/,/g) || []).length;
+    if (!hasDot && commas === 1 && (/^0,/.test(s) || !/,\d{3}$/.test(s))) s = s.replace(',', '.'); // "0,5" decimal comma
+    else if (hasDot && commas) s = s.replace(/,/g, '');                          // "1,000.5"
+    else if (!hasDot && commas) {
+      // "1,000" or "1,000,000" are thousands; anything else is ambiguous → leave invalid
+      s = /^\d{1,3}(,\d{3})+$/.test(s) ? s.replace(/,/g, '') : s;
+    }
+    return s;
   }
 
   function fromBaseUnits(v, decimals) {
@@ -392,6 +411,12 @@
     const s = $('summary');
     s.replaceChildren();
     if (state.pubkey) {
+      if (asset && $('amount').value.trim()) {
+        let txt;
+        try { txt = `${fromBaseUnits(toBaseUnits($('amount').value, asset.decimals), asset.decimals)} ${asset.symbol}`; }
+        catch (e) { txt = e.message; }
+        s.append(el('div', { class: 'line' }, [el('span', { text: 'You send' }), el('span', { text: txt })]));
+      }
       s.append(el('div', { class: 'line' }, [el('span', { text: 'Network fee' }), el('span', { text: '~0.00001 SOL' })]));
       if (feeConfigured()) {
         s.append(el('div', { class: 'line' }, [el('span', { text: 'Service fee' }), el('span', { text: `${CFG.FEE.sol} SOL` })]));
@@ -585,7 +610,7 @@
       try { mint = parseKey($('reqMint').value, 'mint address').toBase58(); }
       catch { out.hidden = true; hint.hidden = false; hint.textContent = 'Enter a valid token mint address.'; return; }
     }
-    const amount = $('reqAmount').value.trim();
+    const amount = normalizeAmount($('reqAmount').value);
     if (amount && !/^\d*\.?\d+$/.test(amount)) { out.hidden = true; hint.hidden = false; hint.textContent = 'Enter a valid amount.'; return; }
     const memo = $('reqMemo').value.trim();
     const label = $('reqLabel').value.trim();
